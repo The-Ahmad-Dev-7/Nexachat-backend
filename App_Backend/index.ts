@@ -1,7 +1,7 @@
 import cors from "cors";
 import express from "express";
-import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import helmetModule from "helmet";
+import { rateLimit } from "express-rate-limit";
 import http from "node:http";
 
 import myconnectedDatabase from "./config/db.js";
@@ -22,7 +22,17 @@ const PORT = env.port;
 // ==========================================
 
 // Security HTTP headers
-myapp.use(helmet());
+// Normalize Helmet's default export across ESM and CJS module resolution.
+const helmetExport: unknown = helmetModule;
+const helmetFactory = typeof helmetExport === "function"
+  ? helmetExport
+  : (helmetExport as { default?: unknown } | null)?.default;
+
+if (typeof helmetFactory !== "function") {
+  throw new Error("Helmet middleware export is not callable");
+}
+
+myapp.use((helmetFactory as () => express.RequestHandler)());
 
 // Prevent excessively large JSON requests
 myapp.use(express.json({ limit: "1mb" }));
@@ -99,10 +109,15 @@ try {
   await myconnectedDatabase();
   startPushReceiptWorker();
 
-  myserver.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server is running on port ${PORT}`);
-  });
+  if (!process.env.VERCEL) {
+    myserver.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server is running on port ${PORT}`);
+    });
+  }
 } catch (error) {
   console.error("Application startup failed:", error);
   process.exit(1);
 }
+
+// Vercel uses the exported HTTP server for HTTP and WebSocket requests.
+export default myserver;
