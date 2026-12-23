@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 // import User from "../models/User.js";
 import User from "../utils/models/User.js";
-import { generateToken } from "../utils/token.js";
+import { buildAuthSession } from "../utils/token.js";
 
 type AuthRequestBody = {
   email?: unknown;
@@ -43,7 +43,7 @@ export const registerUser = async (
   response: Response
 ): Promise<void> => {
   const { email, name, avatar, password } =
-    request.body as AuthRequestBody;
+    (request.body ?? {}) as AuthRequestBody;
 
   const normalizedEmail = getString(email).toLowerCase();
   const normalizedName = getString(name);
@@ -93,19 +93,7 @@ export const registerUser = async (
       avatar: normalizedAvatar,
     });
 
-    // Generate JWT
-    const token = generateToken(user);
-
-    response.status(201).json({
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        avatar: user.avatar ?? "",
-      },
-    });
+    response.status(201).json(buildAuthSession(user));
   } catch (error) {
     // MongoDB duplicate-key protection
     if (isDuplicateKeyError(error)) {
@@ -133,7 +121,7 @@ export const loginUser = async (
   response: Response
 ): Promise<void> => {
   const { email, password } =
-    request.body as AuthRequestBody;
+    (request.body ?? {}) as AuthRequestBody;
 
   const normalizedEmail = getString(email).toLowerCase();
   const rawPassword = getString(password);
@@ -175,19 +163,7 @@ export const loginUser = async (
       return;
     }
 
-    // Generate JWT
-    const token = generateToken(user);
-
-    response.status(200).json({
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        avatar: user.avatar ?? "",
-      },
-    });
+    response.status(200).json(buildAuthSession(user));
   } catch (error) {
     console.error("Login user failed:", error);
 
