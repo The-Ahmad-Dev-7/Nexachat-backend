@@ -12,6 +12,7 @@ export interface UserProps {
    // * multiple tokens instead of just one.
    
   pushTokens?: string[];
+  googleSubject?: string;
 
 }
 

@@ -63,7 +63,7 @@ myapp.use(apiLimiter);
 // ==========================================
 
 myapp.use((req, _res, next) => {
-  console.log(`${req.method} ${req.url}`);
+  console.log(`${req.method} ${req.path}`);
   next();
 });
 
