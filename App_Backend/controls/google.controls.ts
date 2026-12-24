@@ -1,71 +1,122 @@
 import type { Request, Response } from "express";
 import { OAuth2Client } from "google-auth-library";
-import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import User from "../utils/models/User.js";
 import { buildAuthSession } from "../utils/token.js";
+import { logger } from "../utils/logger.js";
+
+/*
+ * ============================================================
+ * POST /auth/google
+ * ============================================================
+ *
+ * Verifies a Google ID token issued to the mobile app by the
+ * Google Sign-In SDK, then:
+ *   - finds the matching user by email, or
+ *   - creates one on first sign-in (random password — the user
+ *     can never log in with it directly; they use Google)
+ *
+ * Either way the response is the SAME buildAuthSession shape
+ * as /auth/login and /auth/register, so the app treats a
+ * Google sign-in exactly like any other session.
+ *
+ * Client ID: the Google Cloud OAuth "Web application" client
+ * ID. On Android the token's `azp` (authorized party) claim
+ * holds the installed Android client ID — validating that azp
+ * is one of ours keeps Android, iOS and web tokens all
+ * verifiable with a single audience.
+ *
+ * Configure GOOGLE_CLIENT_ID / GOOGLE_ANDROID_CLIENT_ID in
+ * .env to enable. Without them the endpoint is disabled and
+ * returns 501, so the app must fall back to email login.
+ * ============================================================
+ */
 
 const googleClient = new OAuth2Client();
+
 const getAudiences = (): string[] =>
-  [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_ANDROID_CLIENT_ID, process.env.GOOGLE_IOS_CLIENT_ID]
+  [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_ANDROID_CLIENT_ID]
     .map((id) => id?.trim())
     .filter((id): id is string => Boolean(id));
 
-export const googleAuth = async (request: Request, response: Response): Promise<void> => {
-  const idToken = (request.body as { idToken?: unknown } | undefined)?.idToken;
-  if (typeof idToken !== "string" || !idToken.trim()) {
-    response.status(400).json({ success: false, msg: "Google ID token is required" });
+export const googleAuth = async (
+  request: Request,
+  response: Response
+): Promise<void> => {
+  const { idToken } = request.body as { idToken?: unknown };
+
+  if (typeof idToken !== "string" || !idToken) {
+    response.status(400).json({
+      success: false,
+      msg: "Google ID token is required",
+    });
     return;
   }
+
   const audiences = getAudiences();
+
   if (audiences.length === 0) {
-    response.status(501).json({ success: false, msg: "Google sign-in is not configured on the server" });
+    response.status(501).json({
+      success: false,
+      msg: "Google sign-in is not configured on the server",
+    });
     return;
   }
 
-  let payload;
   try {
-    const ticket = await googleClient.verifyIdToken({ idToken, audience: audiences });
-    payload = ticket.getPayload();
-  } catch {
-    response.status(401).json({ success: false, msg: "Google sign-in could not be verified" });
-    return;
-  }
-  if (!payload?.sub || !payload.email || !payload.email_verified ||
-      (payload.azp && !audiences.includes(payload.azp))) {
-    response.status(401).json({ success: false, msg: "Google account or client could not be verified" });
-    return;
-  }
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: audiences,
+    });
 
-  const email = payload.email.trim().toLowerCase();
-  try {
-    // Google subject is stable; do not automatically link an existing password
-    // account based solely on an email claim.
-    let account = await User.findOne({ googleSubject: payload.sub });
-    if (!account) {
-      if (await User.findOne({ email })) {
-        response.status(409).json({ success: false, msg: "Use your existing password sign-in. Google account linking is not enabled." });
-        return;
-      }
-      const unusablePassword = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
-      try {
-        account = await User.create({
-          email, name: payload.name || email.split("@")[0] || email,
-          avatar: payload.picture ?? "", password: unusablePassword,
-          googleSubject: payload.sub,
-        });
-      } catch (error) {
-        if (typeof error !== "object" || error === null || !("code" in error) || error.code !== 11000) throw error;
-        account = await User.findOne({ googleSubject: payload.sub });
-        if (!account) {
-          response.status(409).json({ success: false, msg: "Account already exists. Use your existing sign-in." });
-          return;
-        }
-      }
+    const payload = ticket.getPayload();
+
+    if (!payload?.email || !payload.email_verified) {
+      response.status(401).json({
+        success: false,
+        msg: "Google account email is not verified",
+      });
+      return;
     }
-    response.status(200).json(buildAuthSession(account));
-  } catch {
-    console.error("Google account lookup or creation failed");
-    response.status(500).json({ success: false, msg: "Server error" });
+
+    // azp (authorized party) must be one of our client IDs —
+    // covers Android installed-app tokens whose aud is the web client.
+    if (payload.azp && !audiences.includes(payload.azp)) {
+      response.status(401).json({
+        success: false,
+        msg: "Google sign-in client is not recognized",
+      });
+      return;
+    }
+
+    const email = payload.email.toLowerCase();
+    const name = payload.name || email.split("@")[0] || email;
+    const avatar = payload.picture ?? "";
+
+    let user = await User.findOne({ email });
+
+    if (!user) {
+      // New Google user: create the account with an unguessable
+      // password so only Google can ever authenticate it.
+      const randomPassword = bcrypt.genSaltSync(24);
+
+      user = await User.create({
+        email,
+        name,
+        avatar,
+        password: randomPassword,
+      });
+
+      logger.info(`Created Google account for user: ${email}`);
+    }
+
+    response.status(200).json(buildAuthSession(user));
+  } catch (error) {
+    logger.error("Google auth failed:", error);
+
+    response.status(401).json({
+      success: false,
+      msg: "Google sign-in could not be verified",
+    });
   }
 };

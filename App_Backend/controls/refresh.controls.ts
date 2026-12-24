@@ -22,7 +22,7 @@ export const refreshAccessToken = async (
   request: Request,
   response: Response
 ): Promise<void> => {
-  const refreshToken = (request.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+  const { refreshToken } = request.body as { refreshToken?: unknown };
 
   if (typeof refreshToken !== "string" || !refreshToken) {
     response.status(400).json({
@@ -53,8 +53,7 @@ export const refreshAccessToken = async (
       return;
     }
 
-    // Preserve the original refresh token and its expiration.
-    response.status(200).json({ ...buildAuthSession(user), refreshToken });
+    response.status(200).json(buildAuthSession(user));
   } catch (error) {
     logger.error("Refresh token exchange failed:", error);
 

@@ -1,11 +1,15 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import type { Server as HttpServer } from "node:http";
-import { verifyAccessToken } from "../utils/token.js";
 
 // import Conversation from "../models/coversationSchema.js";
 import Conversation from "../utils/models/coversationSchema.js";
+import { env } from "../config/env.js";
+import { socketCorsOrigin } from "../config/cors.js";
+import { logger } from "../utils/logger.js";
+import { verifyAccessToken } from "../utils/token.js";
 import { RegisterUserEvents } from "./UserEvents.js";
 import { RegisterChatEvents } from "./newchatEvents.js";
+import { registerUnreadPresence } from "./unreadPresence.js";
 
 interface AuthenticatedSocket extends Socket {
   data: {
@@ -20,12 +24,13 @@ export function InitializeTheSocekt(
   server: HttpServer
 ): SocketIOServer {
   const ioServer = new SocketIOServer(server, {
-    cors: {
-      origin: "*",
-    },
+    cors: { origin: socketCorsOrigin },
   });
 
-  // Authenticate socket connection
+  // Authenticate socket connection.
+  // Verification policy is the same single source the HTTP
+  // middleware uses (utils/token.ts) — secret, TTL, and
+  // refresh-token rejection can never drift between the two.
   ioServer.use((socket: Socket, next) => {
     const token = socket.handshake.auth?.token;
 
@@ -36,13 +41,18 @@ export function InitializeTheSocekt(
     }
 
     const payload = verifyAccessToken(token);
+
     if (!payload) {
-      return next(new Error("Authentication Error: Invalid or expired token"));
+      return next(
+        new Error("Authentication Error: Invalid or expired token")
+      );
     }
+
     socket.data.userId = payload.user.id;
     socket.data.name = payload.user.name;
     socket.data.email = payload.user.email;
     socket.data.avatar = payload.user.avatar;
+
     next();
   });
 
@@ -52,13 +62,14 @@ export function InitializeTheSocekt(
     async (socket: AuthenticatedSocket) => {
       const userId = socket.data.userId;
 
-      console.log(
-        `User Connected ✅ : ${userId}, Username: ${socket.data.name}`
+      logger.debug(
+        `User Connected: ${userId}, Username: ${socket.data.name}`
       );
 
       // Register Events
       RegisterUserEvents(ioServer, socket);
       RegisterChatEvents(ioServer, socket);
+      void registerUnreadPresence(ioServer, socket);
 
       // Join all conversations of the user
       try {
@@ -70,21 +81,16 @@ export function InitializeTheSocekt(
           socket.join(String(conversation._id));
         });
 
-        console.log(
+        logger.debug(
           `Joined ${conversations.length} conversation(s)`
         );
       } catch (error) {
-        console.log(
-          "Error joining conversations:",
-          error
-        );
+        logger.error("Error joining conversations:", error);
       }
 
       // Disconnect
       socket.on("disconnect", () => {
-        console.log(
-          `User Disconnected: ${userId}`
-        );
+        logger.debug(`User Disconnected: ${userId}`);
       });
     }
   );

@@ -1,16 +1,17 @@
 import cors from "cors";
 import express from "express";
-import helmetModule from "helmet";
-import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import http from "node:http";
 
 import myconnectedDatabase from "./config/db.js";
 import { env } from "./config/env.js";
+import { corsOptions } from "./config/cors.js";
+import { logger } from "./utils/logger.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
-import { startPushReceiptWorker } from "./services/notification.service.js";
 
 import { InitializeTheSocekt } from "./socket/socket.js";
 
@@ -22,27 +23,13 @@ const PORT = env.port;
 // ==========================================
 
 // Security HTTP headers
-// Normalize Helmet's default export across ESM and CJS module resolution.
-const helmetExport: unknown = helmetModule;
-const helmetFactory = typeof helmetExport === "function"
-  ? helmetExport
-  : (helmetExport as { default?: unknown } | null)?.default;
-
-if (typeof helmetFactory !== "function") {
-  throw new Error("Helmet middleware export is not callable");
-}
-
-myapp.use((helmetFactory as () => express.RequestHandler)());
+myapp.use(helmet());
 
 // Prevent excessively large JSON requests
 myapp.use(express.json({ limit: "1mb" }));
 
-// Basic CORS configuration
-myapp.use(
-  cors({
-    origin: "*",
-  })
-);
+// CORS policy lives in config/cors.ts (shared with Socket.IO).
+myapp.use(cors(corsOptions));
 
 // General API rate limiter
 const apiLimiter = rateLimit({
@@ -63,7 +50,7 @@ myapp.use(apiLimiter);
 // ==========================================
 
 myapp.use((req, _res, next) => {
-  console.log(`${req.method} ${req.path}`);
+  logger.debug(`${req.method} ${req.url}`);
   next();
 });
 
@@ -107,17 +94,11 @@ InitializeTheSocekt(myserver);
 
 try {
   await myconnectedDatabase();
-  startPushReceiptWorker();
 
-  if (!process.env.VERCEL) {
-    myserver.listen(PORT, "0.0.0.0", () => {
-      console.log(`Server is running on port ${PORT}`);
-    });
-  }
+  myserver.listen(PORT, "0.0.0.0", () => {
+    logger.info(`Server is running on port ${PORT} (${env.nodeEnv})`);
+  });
 } catch (error) {
-  console.error("Application startup failed:", error);
+  logger.error("Application startup failed:", error);
   process.exit(1);
 }
-
-// Vercel uses the exported HTTP server for HTTP and WebSocket requests.
-export default myserver;

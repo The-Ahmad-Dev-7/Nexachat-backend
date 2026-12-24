@@ -24,6 +24,17 @@ const ConversationSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: "Message",
     },
+    // per-user read tracking (see socket/unreadPresence.ts)
+    readState: {
+      type: [
+        {
+          _id: false,
+          user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+          lastReadAt: { type: Date, required: true },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

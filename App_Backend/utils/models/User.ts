@@ -28,11 +28,6 @@ const UserSchema = new Schema<UserProps>({
     type: Date,
     default: Date.now,
   },
-  googleSubject: {
-    type: String,
-    unique: true,
-    sparse: true,
-  },
   pushTokens: {
   type: [String],
   default: [],

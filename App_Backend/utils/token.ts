@@ -85,7 +85,7 @@ export const generateRefreshToken = (user: TokenUser): string => {
  */
 export const verifyAccessToken = (token: string): TokenPayload | null => {
   try {
-    const decoded = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] }) as TokenPayload & {
+    const decoded = jwt.verify(token, env.jwtSecret) as TokenPayload & {
       typ?: string;
     };
 
@@ -93,7 +93,7 @@ export const verifyAccessToken = (token: string): TokenPayload | null => {
       return null;
     }
 
-    return typeof decoded.user?.id === "string" && decoded.user.id.length > 0 ? decoded : null;
+    return decoded.user?.id ? decoded : null;
   } catch {
     return null;
   }
@@ -104,11 +104,10 @@ export const verifyRefreshToken = (token: string): string | null => {
   try {
     const decoded = jwt.verify(
       token,
-      env.refreshTokenSecret,
-      { algorithms: ["HS256"] }
+      env.refreshTokenSecret
     ) as RefreshTokenClaims;
 
-    return decoded.typ === "refresh" && typeof decoded.userId === "string" && /^[a-f0-9]{24}$/i.test(decoded.userId) ? decoded.userId : null;
+    return decoded.typ === "refresh" ? decoded.userId : null;
   } catch {
     return null;
   }

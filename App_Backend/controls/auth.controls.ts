@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 // import User from "../models/User.js";
 import User from "../utils/models/User.js";
 import { buildAuthSession } from "../utils/token.js";
+import { logger } from "../utils/logger.js";
 
 type AuthRequestBody = {
   email?: unknown;
@@ -14,17 +15,6 @@ type AuthRequestBody = {
 const getString = (value: unknown): string => {
   return typeof value === "string" ? value.trim() : "";
 };
-
-const defaultAvatarIds = [
-  "nexachat-default-avatar:avatar",
-  "nexachat-default-avatar:image1",
-  "nexachat-default-avatar:image2",
-  "nexachat-default-avatar:image3",
-  "nexachat-default-avatar:image4",
-] as const;
-
-const selectDefaultAvatar = (): string =>
-  defaultAvatarIds[Math.floor(Math.random() * defaultAvatarIds.length)]!;
 
 const isDuplicateKeyError = (error: unknown): boolean => {
   return (
@@ -43,12 +33,12 @@ export const registerUser = async (
   response: Response
 ): Promise<void> => {
   const { email, name, avatar, password } =
-    (request.body ?? {}) as AuthRequestBody;
+    request.body as AuthRequestBody;
 
   const normalizedEmail = getString(email).toLowerCase();
   const normalizedName = getString(name);
   const rawPassword = getString(password);
-  const normalizedAvatar = getString(avatar) || selectDefaultAvatar();
+  const normalizedAvatar = getString(avatar);
 
   // Validate required fields
   if (!normalizedEmail || !normalizedName || !rawPassword) {
@@ -93,6 +83,7 @@ export const registerUser = async (
       avatar: normalizedAvatar,
     });
 
+    // One shared session shape for register/login/refresh.
     response.status(201).json(buildAuthSession(user));
   } catch (error) {
     // MongoDB duplicate-key protection
@@ -104,7 +95,7 @@ export const registerUser = async (
       return;
     }
 
-    console.error("Register user failed:", error);
+    logger.error("Register user failed:", error);
 
     response.status(500).json({
       success: false,
@@ -121,7 +112,7 @@ export const loginUser = async (
   response: Response
 ): Promise<void> => {
   const { email, password } =
-    (request.body ?? {}) as AuthRequestBody;
+    request.body as AuthRequestBody;
 
   const normalizedEmail = getString(email).toLowerCase();
   const rawPassword = getString(password);
@@ -165,7 +156,7 @@ export const loginUser = async (
 
     response.status(200).json(buildAuthSession(user));
   } catch (error) {
-    console.error("Login user failed:", error);
+    logger.error("Login user failed:", error);
 
     response.status(500).json({
       success: false,

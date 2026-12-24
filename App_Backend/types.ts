@@ -12,7 +12,6 @@ export interface UserProps {
    // * multiple tokens instead of just one.
    
   pushTokens?: string[];
-  googleSubject?: string;
 
 }
 
@@ -22,6 +21,7 @@ export interface ConversationProps {
   name?: string;
   participants: Types.ObjectId[];
   lastMessage?: Types.ObjectId;
+  readState?: { user: Types.ObjectId; lastReadAt: Date }[];
   createBy?: Types.ObjectId;
   avatar?: string;
   UpdatedAt?: Date;

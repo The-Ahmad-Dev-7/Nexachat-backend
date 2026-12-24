@@ -1,13 +1,10 @@
 import { Router } from "express";
 
-import {
-  removePushToken,
-  savePushToken,
-} from "../controls/notification.controls.js";
+import { savePushToken } from "../controls/notification.controls.js";
 
 import { authenticate } from "../middleware/auth.middleware.js";
 
-const router = Router();
+const router: Router = Router();
 
 /*
  * Save the Expo Push Token belonging to the
@@ -19,12 +16,6 @@ router.post(
   "/push-token",
   authenticate,
   savePushToken
-);
-
-router.delete(
-  "/push-token",
-  authenticate,
-  removePushToken
 );
 
 export default router;
