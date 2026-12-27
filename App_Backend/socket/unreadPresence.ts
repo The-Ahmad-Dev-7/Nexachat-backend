@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import Conversation from "../utils/models/coversationSchema.js";
 import Message from "../utils/models/Message.js";
 import { logger } from "../utils/logger.js";
+import { userRoom } from "./io.js";
+import { applyRead } from "./receipts.js";
 
 /*
  * ============================================================
@@ -12,8 +14,10 @@ import { logger } from "../utils/logger.js";
  *
  * Unread: each conversation keeps `readState: [{ user, lastReadAt }]`.
  * A user's unread count = messages from OTHER people created after
- * their lastReadAt. Counts are computed (never stored), so they cannot
- * drift. Events:
+ * their lastReadAt (and after their "Delete chat" boundary), excluding
+ * messages deleted for them or for everyone. Counts are computed (never
+ * stored), so they cannot drift. "markRead" also records read receipts
+ * on the messages (see receipts.ts). Events:
  *   client -> "markRead" { conversationId }
  *   server -> "unreadUpdate" { conversationId, unreadCount }   (to that user's devices)
  *
@@ -27,12 +31,21 @@ import { logger } from "../utils/logger.js";
  * ============================================================
  */
 
-export const userRoom = (userId: string): string => `user:${userId}`;
+export { userRoom };
 
 const isValidObjectId = (id: unknown): id is string =>
   typeof id === "string" && mongoose.Types.ObjectId.isValid(id);
 
 type ReadEntry = { user: unknown; lastReadAt: Date };
+type ClearedEntry = { user: unknown; at: Date };
+
+const clearedAt = (
+  cleared: ClearedEntry[] | undefined,
+  userId: string
+): Date | null => {
+  const entry = cleared?.find((e) => String(e.user) === userId);
+  return entry ? new Date(entry.at) : null;
+};
 
 export const initialReadState = (participants: string[]) => {
   const now = new Date();
@@ -62,13 +75,19 @@ export const markConversationRead = async (
 export const countUnread = (
   conversationId: unknown,
   userId: string,
-  since: Date
-): Promise<number> =>
-  Message.countDocuments({
+  since: Date,
+  boundary: Date | null = null
+): Promise<number> => {
+  const after =
+    boundary && boundary.getTime() > new Date(since).getTime() ? boundary : since;
+  return Message.countDocuments({
     conversationId: String(conversationId),
     senderId: { $ne: userId },
-    createdAt: { $gt: since },
+    createdAt: { $gt: after },
+    deletedFor: { $ne: userId },
+    deletedForEveryone: { $ne: true },
   });
+};
 
 /**
  * Adds `unreadCount` to lean conversations and strips `readState`
@@ -76,14 +95,14 @@ export const countUnread = (
  * Conversations that predate this feature get their entry created now.
  */
 export const attachUnreadCounts = async <
-  T extends { _id: unknown; readState?: ReadEntry[] }
+  T extends { _id: unknown; readState?: ReadEntry[]; clearedState?: ClearedEntry[] }
 >(
   conversations: T[],
   userId: string
-): Promise<(Omit<T, "readState"> & { unreadCount: number })[]> =>
+): Promise<(Omit<T, "readState" | "clearedState"> & { unreadCount: number })[]> =>
   Promise.all(
     conversations.map(async (conversation) => {
-      const { readState, ...rest } = conversation;
+      const { readState, clearedState, ...rest } = conversation;
       const entry = readState?.find((e) => String(e.user) === userId);
       let unreadCount = 0;
 
@@ -93,7 +112,8 @@ export const attachUnreadCounts = async <
         unreadCount = await countUnread(
           conversation._id,
           userId,
-          entry.lastReadAt
+          entry.lastReadAt,
+          clearedAt(clearedState, userId)
         );
       }
 
@@ -106,11 +126,11 @@ export const notifyUnread = async (
   io: SocketIOServer,
   conversationId: string,
   participantIds: string[],
-  senderId: string
+  senderId: string | null
 ): Promise<void> => {
   const conversation = await Conversation.findById(conversationId)
-    .select("readState")
-    .lean<{ readState?: ReadEntry[] }>();
+    .select("readState clearedState")
+    .lean<{ readState?: ReadEntry[]; clearedState?: ClearedEntry[] }>();
 
   await Promise.all(
     participantIds
@@ -123,7 +143,8 @@ export const notifyUnread = async (
         const unreadCount = await countUnread(
           conversationId,
           id,
-          entry.lastReadAt
+          entry.lastReadAt,
+          clearedAt(conversation?.clearedState, id)
         );
         io.to(userRoom(id)).emit("unreadUpdate", {
           conversationId,
@@ -176,6 +197,8 @@ export const registerUnreadPresence = async (
         conversationId: data.conversationId,
         unreadCount: 0,
       });
+      // receipts: the senders see their messages turn "read"
+      await applyRead(io, data.conversationId, userId);
     } catch (error) {
       logger.error("markRead error:", error);
     }

@@ -3,7 +3,7 @@ import type { SignOptions } from "jsonwebtoken";
 import { env } from "../config/env.js";
 import type { UserProps } from "../types.js";
 
-type TokenUser = Pick<UserProps, "email" | "name" | "avatar"> & {
+type TokenUser = Pick<UserProps, "email" | "name" | "avatar" | "defaultAvatarId"> & {
   id?: string;
   _id?: unknown;
 };
@@ -19,7 +19,7 @@ type TokenUser = Pick<UserProps, "email" | "name" | "avatar"> & {
  * call jwt.verify themselves.
  *
  *   - access token  -> short-lived (env.accessTokenTtl),
- *     payload { user: { id, email, name, avatar } }
+ *     payload { user: { id, email, name, avatar, defaultAvatarId } }
  *   - refresh token -> long-lived (env.refreshTokenTtl),
  *     different secret, `typ: "refresh"` claim so the two
  *     can never be swapped
@@ -36,6 +36,7 @@ export interface TokenPayload {
     email: string;
     name: string;
     avatar: string;
+    defaultAvatarId: string | null;
   };
 }
 
@@ -50,6 +51,7 @@ const buildUserPayload = (user: TokenUser): TokenPayload["user"] => ({
   name: user.name,
   id: user.id ?? String(user._id),
   avatar: user.avatar ?? "",
+  defaultAvatarId: user.defaultAvatarId ?? null,
 });
 
 /** Short-lived token sent with every request / socket handshake. */

@@ -1,7 +1,7 @@
 import cors from "cors";
-import express from "express";
-import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import express, { type RequestHandler } from "express";
+import * as helmetModule from "helmet";
+import { rateLimit } from "express-rate-limit";
 import http from "node:http";
 
 import myconnectedDatabase from "./config/db.js";
@@ -12,6 +12,7 @@ import { logger } from "./utils/logger.js";
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import conversationRoutes from "./routes/conversation.routes.js";
 
 import { InitializeTheSocekt } from "./socket/socket.js";
 
@@ -23,6 +24,8 @@ const PORT = env.port;
 // ==========================================
 
 // Security HTTP headers
+// Normalize Helmet’s default export across Node and Vercel TypeScript resolution.
+const helmet = (helmetModule as unknown as { default: () => RequestHandler }).default;
 myapp.use(helmet());
 
 // Prevent excessively large JSON requests
@@ -61,6 +64,7 @@ myapp.use((req, _res, next) => {
 myapp.use("/auth", authRoutes);
 myapp.use("/api/messages", messageRoutes);
 myapp.use("/api/notifications", notificationRoutes);
+myapp.use("/api/conversations", conversationRoutes);
 
 // ==========================================
 // HEALTH CHECK

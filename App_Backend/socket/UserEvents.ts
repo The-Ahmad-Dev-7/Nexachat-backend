@@ -18,7 +18,7 @@ export function RegisterUserEvents(io: IOSocketServer, socket: Socket) {
   // Update Profile
   socket.on(
     "Update Profile",
-    async (data: { name?: string; avatar?: string | null }) => {
+    async (data: { name?: string; avatar?: string | null; removeAvatar?: boolean }) => {
       logger.debug("Update Profile Received:", data);
 
       const userId = socket.data.userId;
@@ -39,13 +39,17 @@ export function RegisterUserEvents(io: IOSocketServer, socket: Socket) {
           updateData.name = data.name;
         }
 
-        if (data.avatar) {
+        if (data.removeAvatar === true) {
+          // back to the account's assigned default picture (never re-picked)
+          updateData.avatar = "";
+        } else if (data.avatar) {
           updateData.avatar = data.avatar;
         }
 
+        // never send the password hash back
         const UpdatedUser = await User.findByIdAndUpdate(userId, updateData, {
-          new: true,
-        });
+          returnDocument: "after",
+        }).select("-password -pushTokens");
 
         // User not found
         if (!UpdatedUser) {
@@ -106,6 +110,7 @@ export function RegisterUserEvents(io: IOSocketServer, socket: Socket) {
         name: user.name,
         email: user.email,
         avatar: user.avatar || " ",
+        defaultAvatarId: user.defaultAvatarId ?? null,
       }));
       //sending Response to the backend
       socket.emit("getcontacts", {

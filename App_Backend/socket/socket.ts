@@ -10,6 +10,8 @@ import { verifyAccessToken } from "../utils/token.js";
 import { RegisterUserEvents } from "./UserEvents.js";
 import { RegisterChatEvents } from "./newchatEvents.js";
 import { registerUnreadPresence } from "./unreadPresence.js";
+import { registerReceiptEvents } from "./receipts.js";
+import { setIO } from "./io.js";
 
 interface AuthenticatedSocket extends Socket {
   data: {
@@ -26,6 +28,7 @@ export function InitializeTheSocekt(
   const ioServer = new SocketIOServer(server, {
     cors: { origin: socketCorsOrigin },
   });
+  setIO(ioServer);
 
   // Authenticate socket connection.
   // Verification policy is the same single source the HTTP
@@ -69,6 +72,7 @@ export function InitializeTheSocekt(
       // Register Events
       RegisterUserEvents(ioServer, socket);
       RegisterChatEvents(ioServer, socket);
+      registerReceiptEvents(ioServer, socket);
       void registerUnreadPresence(ioServer, socket);
 
       // Join all conversations of the user
