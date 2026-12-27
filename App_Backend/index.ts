@@ -12,6 +12,7 @@ import { logger } from "./utils/logger.js";
 import authRoutes from "./routes/auth.routes.js";
 import messageRoutes from "./routes/message.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import conversationRoutes from "./routes/conversation.routes.js";
 
 import { InitializeTheSocekt } from "./socket/socket.js";
 
@@ -61,6 +62,7 @@ myapp.use((req, _res, next) => {
 myapp.use("/auth", authRoutes);
 myapp.use("/api/messages", messageRoutes);
 myapp.use("/api/notifications", notificationRoutes);
+myapp.use("/api/conversations", conversationRoutes);
 
 // ==========================================
 // HEALTH CHECK

@@ -25,9 +25,12 @@ process.env.NODE_ENV = "test";
 export const TEST_PORT = "3777";
 
 let memoryServer: MongoMemoryServer | null = null;
+// Remembered separately: stopTestDb() clears memoryServer, and the tests
+// print the mode after cleanup.
+let dbMode: "memory" | "atlas" | "none" = "none";
 
 /** True when running against the throwaway Atlas database. */
-export const usingAtlasFallback = (): boolean => memoryServer === null;
+export const usingAtlasFallback = (): boolean => dbMode === "atlas";
 
 const startTestDb = async (): Promise<string> => {
   try {
@@ -52,6 +55,7 @@ const startTestDb = async (): Promise<string> => {
       45_000
     );
 
+    dbMode = "memory";
     return memoryServer.getUri("nexachat-test");
   } catch (error) {
     console.warn(
@@ -69,6 +73,7 @@ const startTestDb = async (): Promise<string> => {
       );
     }
 
+    dbMode = "atlas";
     // Point the dev cluster at a unique throwaway database.
     return devUri.replace(
       /\/([a-zA-Z0-9_-]+)(\?|$)/,

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import User from "../utils/models/User.js";
 import { buildAuthSession } from "../utils/token.js";
 import { logger } from "../utils/logger.js";
+import { pickDefaultAvatarId } from "../utils/avatars.js";
 
 /*
  * ============================================================
@@ -105,6 +106,9 @@ export const googleAuth = async (
         name,
         avatar,
         password: randomPassword,
+        // random default picture, picked once; the Google photo (if any)
+        // stays the displayed picture
+        defaultAvatarId: pickDefaultAvatarId(),
       });
 
       logger.info(`Created Google account for user: ${email}`);

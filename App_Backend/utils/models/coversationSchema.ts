@@ -35,6 +35,19 @@ const ConversationSchema = new Schema(
       ],
       default: [],
     },
+    // per-user "Delete chat": messages at or before `at` are gone for that
+    // user only (other participants keep their history). The conversation
+    // reappears in their list when a newer message arrives.
+    clearedState: {
+      type: [
+        {
+          _id: false,
+          user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+          at: { type: Date, required: true },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

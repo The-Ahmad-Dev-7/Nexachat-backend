@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import User from "../utils/models/User.js";
 import { buildAuthSession } from "../utils/token.js";
 import { logger } from "../utils/logger.js";
+import { pickDefaultAvatarId } from "../utils/avatars.js";
 
 type AuthRequestBody = {
   email?: unknown;
@@ -81,6 +82,8 @@ export const registerUser = async (
       password: hashedPassword,
       name: normalizedName,
       avatar: normalizedAvatar,
+      // the one random pick, at creation only
+      defaultAvatarId: pickDefaultAvatarId(),
     });
 
     // One shared session shape for register/login/refresh.
